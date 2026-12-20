@@ -1,0 +1,23 @@
+# local model server list (real keys live here; copy install/models.example.json)
+models.json
+
+# runtime state the app creates on demand (chatlog.py, commands.py)
+logs/
+saved/
+plan/
+
+# scratchpad
+tmp.txt
+
+# captured demos
+screens/
+
+# bytecode
+__pycache__/
+
+# venv created by install/install.sh, hardcoded by runme.sh
+.venv/
+
+# test/lint caches (pytest, ruff are pinned deps)
+.pytest_cache/
+.ruff_cache/

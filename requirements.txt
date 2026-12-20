@@ -1,0 +1,6 @@
+litellm==1.100.1
+pydantic==2.13.5
+blessed==1.50.0
+pillow==12.3.0
+pytest==9.1.1
+ruff==0.17.1

@@ -1,0 +1,21 @@
+{
+    "1234": {
+        "url": "http://localhost:1234/v1",
+        "api_key": "1234",
+        "model_name_shard": "qwen3.8",
+        "temperature": 0.7
+    },
+    "1236": {
+        "url": "http://localhost:1236/v1",
+        "api_key": "1236",
+        "model_name_shard": "qwen3.8",
+        "nickname": "skynet"
+    },
+    "glm53f": {
+        "url": "https://openrouter.ai/api/v1",
+        "api_key": "",
+        "model_name_shard": "openai/z-ai/glm-5.3-flash",
+        "http_referer": "http://localhost:1234",
+        "x_title": "Hejcode"
+    }
+}
