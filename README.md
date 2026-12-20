@@ -20,9 +20,21 @@ image viewing — so it can work on your machine instead of only describing how 
 What you use that for is up to you. Most harnesses are a powerhouse through their
 interface: the tool mediates every action, and its opinion about safety is the
 product. hejcode is a powerhouse through tooling instead — the chat loop is a
-thin surface and the model gets your machine. It works because it is embedded in
-the environment rather than wrapped in guardrails, which is also the whole risk
-(see [Safety](#safety-read-this-before-you-let-it-edit-files)).
+thin surface and the model gets your machine.
+
+There is no sandbox, and that is not an oversight: a model that can only act
+inside a walled directory cannot manage a computer. It can't install a package,
+fix a service, chase a process, edit the config that is actually loaded, or undo
+what it just did. To do all of that it needs to be embedded in the environment
+with the same reach you have.
+
+What I built it for is the maintenance side of running machines: keeping packages
+patched, noticing that a service has been failing since Tuesday, checking a
+backup actually ran, untangling the config that drifted. Ordinary, honest work —
+and none of it is worth doing if the model can only touch a sandbox. The reach
+is the design; what it costs is in
+[Safety](#safety-read-this-before-you-let-it-edit-files), which is worth reading
+before you let it near a machine you care about.
 
 Bring your own model, and bring more than one. `models.json` lists as many
 servers as you like — a local LM Studio instance, a box with the GPU on it, a
@@ -36,11 +48,34 @@ model or per task.
 
 It is a working tool that happens to be public, not a product. The code is small
 and readable on purpose; `AGENTS.md` documents the internals for the model that
-will be editing it. It is written for someone who wants to read that file and
-change it. If you are new to agents with shell access, the honest advice is to
-start somewhere with handrails: hejcode assumes you already know what it is
-letting the model do, and when it goes wrong it goes wrong on your machine, not
-in someone else's sandbox.
+will be editing it.
+
+## Who this is for
+
+Advanced users. Software developers, system maintainers, anyone who has been
+meaning to automate something and already knows how they would do it by hand.
+People who want a model to actually run the commands rather than describe them,
+and who can read what it ran.
+
+Concretely, you should be comfortable with most of this:
+
+- a Linux shell, and the difference between what a command means and what it
+  matches
+- editing a Python file to change a constant instead of waiting for a config
+  flag that does not exist
+- reading a traceback, a raw HTTP error, or a model's malformed tool call and
+  working out which of the three is lying to you
+- `git`, process management, and the recovery path when something you run does
+  more than you expected
+- running your own model server, or at least reading `models.json` and knowing
+  which fields matter
+
+If that list is you, this is a lot of leverage for around five thousand lines of
+readable Python. If it isn't yet, hejcode will not make you that person — it
+will just give a model your credentials while you learn. There are excellent
+tools with confirmation steps and sandboxes that teach the same workflow with a
+net under it; start there and come back when you find yourself wanting the net
+gone.
 
 ## Quickstart
 
@@ -143,12 +178,12 @@ autonomous task survives its own context. `--headless` takes that out of the
 terminal entirely for scripting, and `/keep` resends a continuity prompt after 30
 seconds of idleness so a model that stalls out of habit gets nudged back to work.
 
-Transparency is the mitigation here, not control: you can see what it did, after
-it did it, in the transcript and in `logs/`. That is a good trade for someone who
-knows what they are doing and a bad one for everyone else. If you have never run
-an agent with shell access, this is not the one to learn on — the guardrail-free
-design is the feature and the hazard at the same time, and there is no
-intermediate mode where you get one without the other.
+That is what makes it useful: the same reach you have, used while you do
+something else. Transparency is what comes back — every call in the transcript,
+everything in `logs/` — so you can see what it did and take it from there rather
+than being told it was probably fine. Which is the trade to go into unattended
+work with: it runs on a machine you can reinstall, not the one holding the only
+copy of anything.
 
 ## Skills
 
@@ -191,36 +226,25 @@ command worth running after every edit to `models.json`.
 ## Safety, read this before you let it edit files
 
 **There is no sandbox.** hejcode runs the model's tools as you, with everything
-you can reach: your files, your SSH keys, your cloud credentials, your browser
-profiles, your shell history. It does not ask before acting. `SAFETY_MODE`
-defaults to **off**.
+your account can reach, and it does not ask first. `SAFETY_MODE` defaults to
+**off**. That is what buys the ability to actually get things done, and it is the
+thing to understand before you point it at a machine you care about.
 
-The one protection in the default mode is a short denylist (14 patterns today,
-`Settings.SHELL_DENY_PATTERNS`): regexes matched against the command string for
-recursive `rm`, `dd` to a device, `mkfs`, `wipefs`, partition tools, volume and
-dataset destruction, `shred`, account deletion, shutdown, `git reset --hard`,
-`git clean -fd`, fork bombs and `kill -9 -1`. Read that as a guard against the
-single command a model types when it is being careless, not as a boundary. It
-cannot be a boundary, because it only inspects the literal text:
+The one protection in the default mode is a small denylist,
+`Settings.SHELL_DENY_PATTERNS`, matched against a shell command before it runs.
+It catches the careless one-liner. That is the whole of it, and it is worth
+knowing why: it is pattern matching on a string, so it can only ever be as good
+as the patterns, and the space of ways to accomplish something is much larger
+than the space of ways to spell one of them. Read it as a speed bump for an
+agent that is being sloppy, not as a boundary. There is no confirmation step, no
+container, no per-directory jail, and no control over what leaves the machine.
+The edit and write tools do not consult the denylist at all.
 
-- anything that wipes or moves data without naming `rm` goes through —
-  `find -delete`, `shutil.rmtree`, `os.remove`, `truncate`, `: > file`, moving a
-  whole tree somewhere else
-- anything wrapped goes through — `python -c "..."`, `bash -c "$(...)"`, base64,
-  or a script the model wrote first and then ran
-- anything merely bad rather than catastrophic goes through — `crontab -r`,
-  `chmod -R 777`, `git push --force`, `sed -i` across a tree, `killall`
-- **exfiltration is entirely unaddressed** — reading `~/.ssh`, `.env`, or
-  credentials and posting them out is not on the list in any form
-- the model writes files with the edit/write tools, which never consult the
-  denylist at all
-
-There is no allowlist, no confirmation step, no chroot or container, no network
-egress control, no per-directory jail. Also assume prompt injection: text the
-model reads — in a repo, a README, a web page, a pasted error — is instructions
-to it, and it has the shell to act on them. **If you would not hand a stranger a
-terminal logged in as you, do not run hejcode as you.** Run it as a separate
-user, in a container, or in a VM you can wipe. Back up what matters first.
+Assume prompt injection as well. Text the model reads — in a repo, a web page, a
+pasted error — is instructions to it, and it has the reach to act on them. **If
+you would not hand a stranger a terminal logged in as you, do not run hejcode as
+you.** Run it as a separate user, in a container, or in a VM you can wipe. Back
+up what matters first.
 
 `/safety on` is the middle setting, not a guarantee: `read_file`, `grep`,
 `view_image` and `get_current_time` run freely, every other tool is refused, and
