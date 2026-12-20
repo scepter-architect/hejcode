@@ -1,9 +1,9 @@
 # AGENTS.md
 
-hejcode — a barebones streaming LLM chat client for a local model (LM Studio
-or any OpenAI-compatible server), rendered with [blessed](https://github.com/chjj/blessed).
-Pure Python, keyboard-driven (scroll wheel supported via click-tracking
-mouse mode).
+hejcode — a lightweight harness for models the user brings (local LM Studio, a
+remote OpenAI-compatible server, a hosted API, or several at once), rendered with
+[blessed](https://github.com/chjj/blessed). Pure Python, keyboard-driven (scroll
+wheel supported via click-tracking mouse mode).
 
 ## Run
 

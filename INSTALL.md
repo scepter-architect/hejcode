@@ -112,10 +112,11 @@ Without the launcher: `.venv/bin/python main.py`.
 ## Optional: tkinter
 
 `/input` opens a real multi-line text window for composing long prompts. It needs
-tkinter, which is not a pip dependency — it comes from your distro, e.g.
-`sudo apt install python3-tk` on Debian/Ubuntu. If it is absent, `/input` prints
-one error line and everything else works normally. `hejcode --check` tells you
-whether tkinter is available.
+tkinter, which is not a pip dependency: it ships with your distro rather than
+PyPI, usually as a package named `python3-tk`. How you install a distro package
+is your business and hejcode never does it for you. If tkinter is absent, `/input`
+prints one error line and everything else works normally. `hejcode --check` tells
+you whether it is available.
 
 ## Tests
 

@@ -9,13 +9,28 @@
 ██▒▒▒██▒███████▒▒█████▒▒▒█████▒▒▒█████▒▒██████▒▒███████
 ```
 
-A barebones streaming LLM chat client for a model you run yourself. It talks to
-LM Studio or any OpenAI-compatible server through [litellm](https://github.com/BerriAI/litellm),
-renders in the terminal with [blessed](https://github.com/chjj/blessed), and gives
+![hejcode answering, status bar showing port, chat id, tokens and safety](screen1.png)
+
+A lightweight harness for models you bring yourself. There is no service behind
+it, no account, and nothing that phones home: it speaks OpenAI-compatible HTTP
+to whatever you point it at through [litellm](https://github.com/BerriAI/litellm),
+renders in the terminal with [blessed](https://github.com/chjj/blessed), and hands
 the model a small set of tools — file read, regex search, file edit/write, shell,
 image viewing — so it can work on your machine instead of only describing how to.
-No cloud account, no telemetry, no config service: one JSON file lists the servers,
-one Python class (`hejcode/settings.py`) holds every other setting.
+What you use that for is up to you; the chat loop is the surface, the tools are
+the point.
+
+Bring your own model, and bring more than one. `models.json` lists as many
+servers as you like — a local LM Studio instance, a box with the GPU on it, a
+hosted API, all three at once — each with its own url, key, name shard,
+temperature and headers. The first entry is what hejcode starts on, and `/model`
+switches between them whenever the current turn is idle. A second model can work
+*beside* the first: `/receiver` picks the server for `/async` and `/why`, so a
+cheap fast model handles the side work while a big one answers. Two instances
+side by side — same checkout or two of them — is a normal way to work, one per
+model or per task. Guardrails are deliberately minimal (see
+[Safety](#safety-read-this-before-you-let-it-edit-files)), which is also what
+makes it easy to point at something unusual and see what happens.
 
 It is a working tool that happens to be public, not a product. The code is small
 and readable on purpose; `AGENTS.md` documents the internals for the model that
@@ -129,17 +144,45 @@ command worth running after every edit to `models.json`.
 
 ## Safety, read this before you let it edit files
 
-`SAFETY_MODE` defaults to **off**. In the default mode the model has an
-unrestricted shell: it can write, move and delete anything your user can, and it
-acts without asking. There is a small denylist of catastrophic commands
-(`Settings.SHELL_DENY_PATTERNS` — recursive `rm`, `dd` to a disk, `mkfs`,
-`git reset --hard`, fork bombs, and similar) but a denylist is not a sandbox.
+**There is no sandbox.** hejcode runs the model's tools as you, with everything
+you can reach: your files, your SSH keys, your cloud credentials, your browser
+profiles, your shell history. It does not ask before acting. `SAFETY_MODE`
+defaults to **off**.
 
-`/safety on` switches to read-only planning mode: `read_file`, `grep`,
+The one protection in the default mode is a short denylist (14 patterns today,
+`Settings.SHELL_DENY_PATTERNS`): regexes matched against the command string for
+recursive `rm`, `dd` to a device, `mkfs`, `wipefs`, partition tools, volume and
+dataset destruction, `shred`, account deletion, shutdown, `git reset --hard`,
+`git clean -fd`, fork bombs and `kill -9 -1`. Read that as a guard against the
+single command a model types when it is being careless, not as a boundary. It
+cannot be a boundary, because it only inspects the literal text:
+
+- anything that wipes or moves data without naming `rm` goes through —
+  `find -delete`, `shutil.rmtree`, `os.remove`, `truncate`, `: > file`, moving a
+  whole tree somewhere else
+- anything wrapped goes through — `python -c "..."`, `bash -c "$(...)"`, base64,
+  or a script the model wrote first and then ran
+- anything merely bad rather than catastrophic goes through — `crontab -r`,
+  `chmod -R 777`, `git push --force`, `sed -i` across a tree, `killall`
+- **exfiltration is entirely unaddressed** — reading `~/.ssh`, `.env`, or
+  credentials and posting them out is not on the list in any form
+- the model writes files with the edit/write tools, which never consult the
+  denylist at all
+
+There is no allowlist, no confirmation step, no chroot or container, no network
+egress control, no per-directory jail. Also assume prompt injection: text the
+model reads — in a repo, a README, a web page, a pasted error — is instructions
+to it, and it has the shell to act on them. **If you would not hand a stranger a
+terminal logged in as you, do not run hejcode as you.** Run it as a separate
+user, in a container, or in a VM you can wipe. Back up what matters first.
+
+`/safety on` is the middle setting, not a guarantee: `read_file`, `grep`,
 `view_image` and `get_current_time` run freely, every other tool is refused, and
-shell commands are classified by a side request that fails closed. The status bar
-shows 😎 when it is off and 👶 when it is on. Turn it on when you want the model
-to look around and propose, before you trust it to touch anything.
+shell commands that would be needed are classified by a side request to the model
+that fails closed when uncertain. It is meant for reading and planning. Note that
+"read-only" still means the model reads whatever you point it at, and that
+content still goes to whichever model server you are talking to. The status bar
+shows 😎 when safety is off and 👶 when it is on.
 
 ## Platform
 
