@@ -9,7 +9,7 @@
 ██▒▒▒██▒███████▒▒█████▒▒▒█████▒▒▒█████▒▒██████▒▒███████
 ```
 
-![hejcode answering, status bar showing port, chat id, tokens and safety](screen1.png)
+![screenshot of hejcode](screen1.png)
 
 A lightweight harness for models you bring yourself. There is no service behind
 it, no account, and nothing that phones home: it speaks OpenAI-compatible HTTP
@@ -17,8 +17,12 @@ to whatever you point it at through [litellm](https://github.com/BerriAI/litellm
 renders in the terminal with [blessed](https://github.com/chjj/blessed), and hands
 the model a small set of tools — file read, regex search, file edit/write, shell,
 image viewing — so it can work on your machine instead of only describing how to.
-What you use that for is up to you; the chat loop is the surface, the tools are
-the point.
+What you use that for is up to you. Most harnesses are a powerhouse through their
+interface: the tool mediates every action, and its opinion about safety is the
+product. hejcode is a powerhouse through tooling instead — the chat loop is a
+thin surface and the model gets your machine. It works because it is embedded in
+the environment rather than wrapped in guardrails, which is also the whole risk
+(see [Safety](#safety-read-this-before-you-let-it-edit-files)).
 
 Bring your own model, and bring more than one. `models.json` lists as many
 servers as you like — a local LM Studio instance, a box with the GPU on it, a
@@ -28,13 +32,15 @@ switches between them whenever the current turn is idle. A second model can work
 *beside* the first: `/receiver` picks the server for `/async` and `/why`, so a
 cheap fast model handles the side work while a big one answers. Two instances
 side by side — same checkout or two of them — is a normal way to work, one per
-model or per task. Guardrails are deliberately minimal (see
-[Safety](#safety-read-this-before-you-let-it-edit-files)), which is also what
-makes it easy to point at something unusual and see what happens.
+model or per task.
 
 It is a working tool that happens to be public, not a product. The code is small
 and readable on purpose; `AGENTS.md` documents the internals for the model that
-will be editing it.
+will be editing it. It is written for someone who wants to read that file and
+change it. If you are new to agents with shell access, the honest advice is to
+start somewhere with handrails: hejcode assumes you already know what it is
+letting the model do, and when it goes wrong it goes wrong on your machine, not
+in someone else's sandbox.
 
 ## Quickstart
 
@@ -103,6 +109,46 @@ while a turn is running; everything else waits (the input line tells you so).
 | Enter | send |
 
 Only `/quit` exits. Esc cancels work, it does not close the app.
+
+## Tool calls, visible by default
+
+Nothing the model does is hidden behind a spinner. Every call it makes prints in
+the transcript as it happens, one line each, with enough of the arguments to see
+what it actually asked for rather than what it meant to ask for.
+
+![screenshot of a tool call example](screen2.png)
+
+The one-line summary is shaped per tool: `run_shell_command` shows the command
+verbatim, `edit_file` shows path, operation and line range, everything else shows
+its arguments as JSON, truncated at `Settings.TOOL_BRIEF_MAX`. Results are not
+printed by default — `Settings.SHOW_TOOL_RESULTS = False` — because a
+`read_file` of a 2000-line file would drown the conversation, so the transcript
+keeps the actions and drops the payloads. Errors are the exception and always
+print, in the pane and in the log, whatever that setting says. The per-call
+arguments also go into `logs/` on every run.
+
+This is the part that is meant to be tuned rather than accepted. Everything lives
+in `hejcode/settings.py` — no config file, no environment variables, no CLI flags
+beyond `--headless`, `-p`, `--timeout` and `--check` — so showing tool results,
+renaming the icons, or changing how much of an argument is displayed is an edit to
+one file. It is set up for someone who reads the defaults and disagrees with them.
+
+## Run it unattended
+
+It does not wait for permission. With `SAFETY_MODE` off — the default — a
+`read_file` is followed by the edit and the shell command in the same turn,
+without a prompt in between, and `MAX_TOOL_ROUNDS` lets it keep going for three
+hundred rounds. `AUTO_COMPRESS_TOKENS` summarizes the chat mid-run so a long
+autonomous task survives its own context. `--headless` takes that out of the
+terminal entirely for scripting, and `/keep` resends a continuity prompt after 30
+seconds of idleness so a model that stalls out of habit gets nudged back to work.
+
+Transparency is the mitigation here, not control: you can see what it did, after
+it did it, in the transcript and in `logs/`. That is a good trade for someone who
+knows what they are doing and a bad one for everyone else. If you have never run
+an agent with shell access, this is not the one to learn on — the guardrail-free
+design is the feature and the hazard at the same time, and there is no
+intermediate mode where you get one without the other.
 
 ## Skills
 
