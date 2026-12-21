@@ -147,6 +147,26 @@ while a turn is running; the rest wait, and the input line tells you so.
 
 Only `/quit` exits. Esc cancels work; it does not close the app.
 
+## Settings
+
+Everything tunable is a constant in `hejcode/settings.py` — no config file, no
+environment variables. The file is short enough to read in one pass, but the ones
+people actually want to change are:
+
+| setting | default | what it does |
+| --- | --- | --- |
+| `TEMPERATURE` | `0.8` | fallback sampling temperature; per-model values in `models.json` win |
+| `MAX_TOKENS` | `32768` | completion cap per response |
+| `SHOW_REASONING` | `False` | print the model's reasoning trace in the transcript |
+| `SHOW_TOOL_RESULTS` | `False` | print tool output, not just the call lines |
+| `SHELL_TIMEOUT` | `30` | seconds before a shell command is killed |
+| `MAX_TOOL_ROUNDS` | `300` | tool calls allowed in one turn before it aborts |
+| `AUTO_COMPRESS_TOKENS` | `75000` | chat size that triggers a mid-run `/compress` |
+| `KEEP_IDLE_SECONDS` | `30` | idle time before the `/keep` continuity prompt |
+| `SAFETY_MODE` | `False` | start in read-only mode (see [Safety](#safety-read-this-before-you-let-it-edit-files)) |
+| `LOGGING_ENABLED` | `True` | write the full-fidelity transcript to `logs/` |
+
+Edit the file and restart; there is nothing to reload and nothing to validate.
 ## Tool calls, visible by default
 
 Nothing the model does is hidden behind a spinner. Every call prints in the
