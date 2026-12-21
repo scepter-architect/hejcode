@@ -11,75 +11,78 @@
 
 ![screenshot of hejcode](screen1.png)
 
-A lightweight harness for models you bring yourself. There is no service behind
-it, no account, and nothing that phones home: it speaks OpenAI-compatible HTTP
-to whatever you point it at through [litellm](https://github.com/BerriAI/litellm),
-renders in the terminal with [blessed](https://github.com/chjj/blessed), and hands
-the model a small set of tools — file read, regex search, file edit/write, shell,
-image viewing — so it can work on your machine instead of only describing how to.
-What you use that for is up to you. Most harnesses are a powerhouse through their
-interface: the tool mediates every action, and its opinion about safety is the
-product. hejcode is a powerhouse through tooling instead — the chat loop is a
-thin surface and the model gets your machine.
+A lightweight harness for models you bring yourself. Written by a software engineer
+who wanted a low level utility for coding and task automation with minimal safety
+structures, and a clean procedurally oriented toolset. It speaks OpenAI-compatible
+HTTP to whatever you point it at through
+[litellm](https://github.com/BerriAI/litellm), renders in the terminal with
+[blessed](https://github.com/chjj/blessed), and hands the model a small set of
+tools — file read, regex search, file edit/write, shell, image viewing — so it can
+work on your machine instead of only describing how to. No service behind it, no
+account, nothing that phones home ([Telemetry](#telemetry-and-logs)).
 
-There is no sandbox, and that is not an oversight: a model that can only act
-inside a walled directory cannot manage a computer. It can't install a package,
-fix a service, chase a process, edit the config that is actually loaded, or undo
-what it just did. To do all of that it needs to be embedded in the environment
-with the same reach you have.
+The chat loop is thin and the tooling does the work. Its tools run as the user who
+launched hejcode — nothing setuid, no escalation beyond that account — so start it
+from a root shell and the model has root.
+[Safety](#safety-read-this-before-you-let-it-edit-files) is worth reading before
+the first run.
 
-What I built it for is the maintenance side of running machines: keeping packages
-patched, noticing that a service has been failing since Tuesday, checking a
-backup actually ran, untangling the config that drifted. Ordinary, honest work —
-and none of it is worth doing if the model can only touch a sandbox. The reach
-is the design; what it costs is in
-[Safety](#safety-read-this-before-you-let-it-edit-files), which is worth reading
-before you let it near a machine you care about.
+What I built it for is code and system maintenance on my daily driver: the refactor
+that touches forty files, the service that has been failing since Tuesday, the
+config that drifted, the backup that did not run.
 
-Bring your own model, and bring more than one. `models.json` lists as many
-servers as you like — a local LM Studio instance, a box with the GPU on it, a
-hosted API, all three at once — each with its own url, key, name shard,
-temperature and headers. The first entry is what hejcode starts on, and `/model`
-switches between them whenever the current turn is idle. A second model can work
-*beside* the first: `/receiver` picks the server for `/async` and `/why`, so a
-cheap fast model handles the side work while a big one answers. Two instances
-side by side — same checkout or two of them — is a normal way to work, one per
-model or per task.
+`models.json` lists as many model servers as you like — a local LM Studio
+instance, a box with the GPU on it, a hosted API, all three at once — each with
+its own url, key, name shard, temperature and headers. The first entry is what
+hejcode starts on, `/model` switches between them when the current turn is idle,
+and one can be named as the worker for side tasks that run *beside* a turn
+([Async and parallel work](#async-and-parallel-work)). Local and hosted are the
+same call with different credentials ([Intended usage](#intended-usage)).
 
-It is a working tool that happens to be public, not a product. The code is small
-and readable on purpose; `AGENTS.md` documents the internals for the model that
-will be editing it.
+It is a working tool that happens to be public, not a product. `AGENTS.md`
+documents the internals for the model that will be editing it.
 
 ## Who this is for
 
-Advanced users. Software developers, system maintainers, anyone who has been
-meaning to automate something and already knows how they would do it by hand.
-People who want a model to actually run the commands rather than describe them,
-and who can read what it ran.
-
-Concretely, you should be comfortable with most of this:
+Advanced users: software developers and system maintainers who have been meaning
+to automate something, already know how they would do it by hand, and can read
+what a model ran. Concretely, you should be comfortable with most of this:
 
 - a Linux shell, and the difference between what a command means and what it
   matches
-- editing a Python file to change a constant instead of waiting for a config
-  flag that does not exist
-- reading a traceback, a raw HTTP error, or a model's malformed tool call and
-  working out which of the three is lying to you
+- editing a Python file to change a constant instead of waiting for a config flag
+  that does not exist
+- reading a traceback, a raw HTTP error, or a malformed tool call and working out
+  which of the three is lying to you
 - `git`, process management, and the recovery path when something you run does
   more than you expected
 - running your own model server, or at least reading `models.json` and knowing
   which fields matter
 
 If that list is you, this is a lot of leverage for around five thousand lines of
-readable Python. If it isn't yet, hejcode will not make you that person — it
-will just give a model your credentials while you learn. There are excellent
-tools with confirmation steps and sandboxes that teach the same workflow with a
-net under it; start there and come back when you find yourself wanting the net
-gone.
+readable Python. If it is not yet, hejcode will not make you that person; it will
+just give a model your credentials while you learn. Tools that confirm each step
+and sandbox the work teach the same workflow with a net under them — start there,
+and come back when you find yourself wanting the net gone.
+
+## Intended usage
+
+Local or hosted, and not as a compromise: both are OpenAI-compatible chat
+completions, and a frontier hosted API gets the same tools, the same long-horizon
+loop and the same async side-quests as a model on your own GPU. Which to use is a
+question about your data and your budget, not about what this harness supports;
+the design assumes that decision is yours to make. Plenty of people run a big
+hosted model for the hard turns and a local one for the boring ones, in the same
+session.
+
+What local buys is that the model, the harness and the files all stay inside a
+network you control, audit trail included
+([Telemetry and logs](#telemetry-and-logs)) — on-prem boxes, air-gapped work,
+corporate laptops with policy on them.
 
 ## Quickstart
 
-You need Python 3.10 or newer, and Linux (see [Platform](#platform)).
+You need Python 3.10 or newer, and Linux ([Platform](#platform)).
 
 ```sh
 git clone <this repo> && cd hejcode
@@ -90,14 +93,13 @@ hejcode
 ```
 
 > **The first port in `models.json` is the model hejcode starts on.** The seeded
-> `models.json` is a copy of my working config — those servers are not yours, so
-> a first run without editing it fails with "could not reach the model server".
-> Edit `models.json` first, then run `hejcode --check` to confirm what it can
-> actually reach.
+> `models.json` is a copy of my working config — those servers are not yours, so a
+> first run without editing it fails with "could not reach the model server". Edit
+> it first, then run `hejcode --check` to see what it can reach.
 
-`install/install.sh` rebuilds the venv from scratch on every run, and it will
-never overwrite an existing `models.json`. Full details, the schema, and
-troubleshooting are in [INSTALL.md](INSTALL.md).
+`install/install.sh` rebuilds the venv from scratch on every run and never
+overwrites an existing `models.json`. Schema and troubleshooting are in
+[INSTALL.md](INSTALL.md).
 
 ## Commands
 
@@ -129,7 +131,7 @@ Type a slash command in the input line. Tab completes commands, chat ids for
 | `/help` (`/?`, `/menu`) | the same list, in-app |
 
 `/why`, `/input`, `/async`, `/receiver`, `/keep`, `/redraw` and `/safety` work
-while a turn is running; everything else waits (the input line tells you so).
+while a turn is running; the rest wait, and the input line tells you so.
 
 ## Keys
 
@@ -143,54 +145,61 @@ while a turn is running; everything else waits (the input line tells you so).
 | Esc | cancel the running request |
 | Enter | send |
 
-Only `/quit` exits. Esc cancels work, it does not close the app.
+Only `/quit` exits. Esc cancels work; it does not close the app.
 
 ## Tool calls, visible by default
 
-Nothing the model does is hidden behind a spinner. Every call it makes prints in
-the transcript as it happens, one line each, with enough of the arguments to see
-what it actually asked for rather than what it meant to ask for.
+Nothing the model does is hidden behind a spinner. Every call prints in the
+transcript as it happens, one line each, with enough of the arguments to see what
+it asked for rather than what it meant to ask for.
 
 ![screenshot of a tool call example](screen2.png)
 
-The one-line summary is shaped per tool: `run_shell_command` shows the command
+The summary line is shaped per tool: `run_shell_command` shows the command
 verbatim, `edit_file` shows path, operation and line range, everything else shows
 its arguments as JSON, truncated at `Settings.TOOL_BRIEF_MAX`. Results are not
-printed by default — `Settings.SHOW_TOOL_RESULTS = False` — because a
-`read_file` of a 2000-line file would drown the conversation, so the transcript
-keeps the actions and drops the payloads. Errors are the exception and always
-print, in the pane and in the log, whatever that setting says. The per-call
-arguments also go into `logs/` on every run.
+printed by default (`Settings.SHOW_TOOL_RESULTS = False`) — a `read_file` of a
+2000-line file would drown the conversation — so the transcript keeps the actions
+and drops the payloads. Errors always print, in the pane and in the log. All of it
+is constants in `hejcode/settings.py`, with no config file and no environment
+variables, for someone who reads the defaults and disagrees with them.
 
-This is the part that is meant to be tuned rather than accepted. Everything lives
-in `hejcode/settings.py` — no config file, no environment variables, no CLI flags
-beyond `--headless`, `-p`, `--timeout` and `--check` — so showing tool results,
-renaming the icons, or changing how much of an argument is displayed is an edit to
-one file. It is set up for someone who reads the defaults and disagrees with them.
+## Writing code with it
 
-## Run it unattended
+The editing tools are the most deliberate part of the harness. `read_file` returns
+lines with 1-based numbers, which is the addressing the edit tools use; `edit_file`
+then does line operations — delete, replace, insert — or `replace_text`, where the
+model quotes the text it expects to find inside a line range; `write_file` is the
+full-rewrite case. `grep` is Python regex over a file or a tree, with the noisy
+directories skipped, so the model finds its own way back into a codebase it has not
+seen. `run_shell_command` covers the rest: build, test, `git`, `pip`, the repl that
+checks whether the assumption holds.
 
-It does not wait for permission. With `SAFETY_MODE` off — the default — a
-`read_file` is followed by the edit and the shell command in the same turn,
-without a prompt in between, and `MAX_TOOL_ROUNDS` lets it keep going for three
-hundred rounds. `AUTO_COMPRESS_TOKENS` summarizes the chat mid-run so a long
-autonomous task survives its own context. `--headless` takes that out of the
-terminal entirely for scripting, and `/keep` resends a continuity prompt after 30
-seconds of idleness so a model that stalls out of habit gets nudged back to work.
+The discipline is enforced in code rather than asked for politely:
 
-That is what makes it useful: the same reach you have, used while you do
-something else. Transparency is what comes back — every call in the transcript,
-everything in `logs/` — so you can see what it did and take it from there rather
-than being told it was probably fine. Which is the trade to go into unattended
-work with: it runs on a machine you can reinstall, not the one holding the only
-copy of anything.
+- an edit against a file the model has not read this session is refused — there is
+  nothing to anchor it against
+- an edit whose line numbers no longer match what the model last read is refused,
+  and the refusal shows both sides — what it last saw, what is there now — so it
+  re-reads instead of writing over a file somebody else changed
+- `old` text must match exactly once inside the range, or `replace_text` refuses
+  rather than guessing
+- a successful edit echoes the touched region back in the tool result, so the
+  change is confirmed in the round that made it
+- CR line endings are refused outright, since an edit there risks silently
+  rewriting every line
+
+The loop that falls out is the one you would run by hand: read, search, edit, run
+the tests, read the failure, edit again. `/compress` summarizes and continues when
+a refactor outgrows the context window, and `/status` reports token counts and
+tool-call totals.
 
 ## Skills
 
-A skill is a Markdown file in `skills/` with a `name:` and `description:` in its
-frontmatter. Each one becomes a slash command; the body is injected as the
-instruction for that turn. Drop a file in, run `/reload`, and it is available —
-no code change. `/skills` lists what is loaded.
+A skill is a Markdown file in `skills/` with `name:` and `description:` in its
+frontmatter. Each one becomes a slash command whose body is injected as the
+instruction for that turn: drop a file in, run `/reload`, and it is available
+without a code change. `/skills` lists what is loaded.
 
 | skill | use it for |
 | --- | --- |
@@ -203,6 +212,47 @@ no code change. `/skills` lists what is loaded.
 | `/refactory` | structured refactoring pass plus a plan file |
 | `/vision` | note pointing at the local vision script (`scripts/vl.sh`) |
 
+## Scope
+
+Where the work lands is a conversation, not a config: there is no project-root
+whitelist and no `--output-dir` flag. Say "everything you write goes in
+`~/work/foo`" and that is what happens. Say it once at the start of a long task and
+it carries, and `/plan` puts it in the plan file so an `/execute` run days later
+inherits it. Scratch work has a convention rather than a rule — throwaway scripts,
+test fixtures and one-off probes belong in `/tmp/`, which `/execute` states
+outright — and pointing it somewhere else is the same instruction.
+
+## Run it unattended
+
+It does not wait for user input: a `read_file` is followed by the edit and the
+shell command in the same turn, and `MAX_TOOL_ROUNDS` lets that go on for three
+hundred rounds. `AUTO_COMPRESS_TOKENS` summarizes the chat mid-run so a long task
+survives its own context, and `/keep` resends a continuity prompt after 30 seconds
+of idleness so a model that stalls out of habit gets nudged back to work.
+
+Give that loop something to loop over and it outlasts your attention. `/plan`
+writes a checklist into `plan/` and `/execute` works through it, marking items as it
+goes, so the work has an external spine instead of only a context window — which is
+also what makes a long run reviewable, since you can read where it got to. That is
+the shape of a task you can leave overnight; for a single difficult problem, `/keep`
+alone keeps it circling while you check in.
+
+## Async and parallel work
+
+Two models at once is an optional way to work here: two instances side by side — same
+checkout or two of them — one per model or per task. Within one instance,
+`/receiver` names a second server and `/async` gives it work on its own thread
+while the main model keeps going, so a cheap fast model does the side task while
+the big one answers. Task coordination is managed by human input.
+
+`/why [question]` is the tangential one: it forks the current transcript to the
+receiver port and answers a question *about* the chat — what is going on, where it
+is drifting — without anything landing in the conversation, in its own view-only
+chat (`/focus` to read it). Both work while a turn is running. The agent can reach
+other models itself as well: `scripts/vl.sh` queries a vision endpoint from inside
+a turn, so a text-only model gets eyes rather than guesses, and any other entry in
+`models.json` is one `curl` away from the same trick.
+
 ## Scripting it: headless and `--check`
 
 ```sh
@@ -211,65 +261,79 @@ hejcode --check
 ```
 
 `--headless` runs without the terminal UI: prompts are submitted in turn, each
-waiting for its turn to finish, stream chunks are coalesced into one
-`[assistant]` line per turn, other events print as `[kind] text`. Exit codes:
-`0` ok, `3` timeout (the run cancels, gives the unwind a moment, then bails).
-The full-fidelity record still goes to `logs/`.
+waiting for its turn to finish, stream chunks are coalesced into one `[assistant]`
+line per turn, other events print as `[kind] text`, and the full-fidelity record
+still goes to `logs/`. Exit codes: `0` ok, `3` timeout.
 
 `--check` prints each server from `models.json` with `ok` or `down`, the model id
 it resolved (or the shard it failed to match), the startup model, the receiver
-port, and whether tkinter is available for `/input`. A down server is a note, not
-a failure: `--check` always exits 0. Nothing else in hejcode will tell you which
-of your servers is unreachable until you try to use it, so this is the one
-command worth running after every edit to `models.json`.
+port, and whether tkinter is available for `/input`. A down server is a note, not a
+failure: it always exits 0. Nothing else tells you which of your servers is
+unreachable until you try to use it, so this is worth running after every edit to
+`models.json`.
+
+## Telemetry and logs
+
+Nothing phones home, and that is a setting rather than an assumption: litellm ships
+`telemetry = True`, so hejcode sets it to `False` at import (`hejcode/client.py`)
+with a regression test behind the line (`tests/test_telemetry.py`). The only
+endpoint hejcode talks to is the one in your `models.json`.
+
+`logs/` holds a full-fidelity record per chat: every message, every tool call with
+its arguments, every error. `Settings.LOGGING_ENABLED = False` turns it off.
+`/save` is the deliberate version of the same idea — a clean copy of the chat into
+`saved/`, for keeping a record of how something got decided, or for pasting back
+into a fresh chat to pick the work up later.
 
 ## Safety, read this before you let it edit files
 
-**There is no sandbox.** hejcode runs the model's tools as you, with everything
-your account can reach, and it does not ask first. `SAFETY_MODE` defaults to
-**off**. That is what buys the ability to actually get things done, and it is the
-thing to understand before you point it at a machine you care about.
+**There is no sandbox.** The model's tools run with your reach and nothing stops it
+between one call and the next; `SAFETY_MODE` defaults to **off**.
 
-The one protection in the default mode is a small denylist,
-`Settings.SHELL_DENY_PATTERNS`, matched against a shell command before it runs.
-It catches the careless one-liner. That is the whole of it, and it is worth
-knowing why: it is pattern matching on a string, so it can only ever be as good
-as the patterns, and the space of ways to accomplish something is much larger
-than the space of ways to spell one of them. Read it as a speed bump for an
-agent that is being sloppy, not as a boundary. There is no confirmation step, no
-container, no per-directory jail, and no control over what leaves the machine.
-The edit and write tools do not consult the denylist at all.
+What stands in front of that is the model's own judgment plus the editing discipline
+in [Writing code with it](#writing-code-with-it). That judgment is load-bearing: a
+competent, normally-aligned model does not want to delete your home folder and does
+not run `rm -rf` when a `git checkout` fixes it. The one hardcoded exception in the
+toolset is a short list of unrecoverable shell patterns, which the model is told to
+hand back to you rather than retry — a guard rail, not a boundary.
 
-Assume prompt injection as well. Text the model reads — in a repo, a web page, a
-pasted error — is instructions to it, and it has the reach to act on them. **If
-you would not hand a stranger a terminal logged in as you, do not run hejcode as
-you.** Run it as a separate user, in a container, or in a VM you can wipe. Back
-up what matters first.
+So the honest risk is not that the model turns destructive. It is the subtle
+mistake: the edit that is 90% right, the migration run against the wrong database,
+the file overwritten that had no copy. **The thing at real risk is unbacked data,
+not machines** — a box you can rebuild is a fine place to learn the edges, a
+working tree with no backup is not. Version control what you care about, back up
+what you cannot redownload, and read the transcript after a long run. There is no
+guarantee in this arrangement, and anyone advertising one is selling you a sandbox.
 
-`/safety on` is the middle setting, not a guarantee: `read_file`, `grep`,
-`view_image` and `get_current_time` run freely, every other tool is refused, and
-shell commands that would be needed are classified by a side request to the model
-that fails closed when uncertain. It is meant for reading and planning. Note that
-"read-only" still means the model reads whatever you point it at, and that
-content still goes to whichever model server you are talking to. The status bar
-shows 😎 when safety is off and 👶 when it is on.
+Two things do change the calculus, and neither is solved by pausing to ask. The
+first is prompt injection: text the model reads — in a repo, a web page, a pasted
+error — is instructions to it, and it can act on them. The second is the model
+itself: strip a model of its judgment and the assumption above no longer holds, so
+weigh an abliterated model accordingly. For either, containment is the answer — a
+separate user, a container, a VM.
+
+`/safety on` is the middle setting if you want one, for reading and planning:
+`read_file`, `grep`, `view_image` and `get_current_time` run freely, every other
+tool is refused, and shell commands that would be needed are classified by a side
+request to the model, failing closed when uncertain. "Read-only" still means the
+model reads whatever you point it at, and that content still goes to whichever
+server you are talking to. The status bar shows 😎 when safety is off, 👶 on.
 
 ## Platform
 
-Linux. It is what this runs on and what everything here is tested against. It may
-well work elsewhere — the code is plain Python and blessed — but macOS and
-anything else are untested, and the shell bits lean on Linux: the launcher and
-install scripts call `readlink -f`, and the shell tool kills a runaway command's
-whole process group with `os.killpg` and `start_new_session`. Windows is not a
-target.
+Linux — what this runs on and what everything here is tested against. It may well
+work elsewhere, since the code is plain Python and blessed, but macOS and anything
+else is untested, and the shell bits lean on Linux: the launcher and install
+scripts call `readlink -f`, and the shell tool kills a runaway command's whole
+process group with `os.killpg`. Windows is not a target.
 
 ## Where things go
 
 `models.json` is gitignored and holds your servers and keys. `logs/` gets a
 per-session transcript per chat (`log_<chatid>_<timestamp>_<id>.txt`); `/save`
-writes a clean copy to `saved/chat_<chatid>_<timestamp>.txt`. Both are created
-when first needed. `/plan` and `/execute` keep their checklists in `plan/`, which
-is also gitignored — make the directory before using those skills.
+writes a clean copy to `saved/chat_<chatid>_<timestamp>.txt`. Both are created when
+first needed. `/plan` and `/execute` keep their checklists in `plan/`, which is
+also gitignored — make the directory before using those skills.
 
 ## Contributing
 
